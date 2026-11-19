@@ -1,0 +1,8 @@
+{
+  "shots": [
+    {"shot": "shot-01-wide", "beat": "A", "frames": 120},
+    {"shot": "shot-02-closeup", "beat": "A", "frames": 120, "speaker": "ANA", "line": "We start at dawn."},
+    {"shot": "shot-03-reverse", "beat": "B", "frames": 96, "speaker": "LEO", "line": "Then we leave now."},
+    {"shot": "shot-04-insert", "beat": "B", "frames": 72}
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "queue_command": [
+    "/bin/bash", "/path/to/your/run_queue.sh",
+    "--tier", "{tier}", "--mode", "{mode}", "--stage", "{stage}", "--fps", "{fps}",
+    "--only", "{shot}", "--out", "{out_dir}"
+  ],
+  "dry_run_args": ["--dry-run"],
+  "manifest": "/path/to/takes/manifest.json",
+  "shots_key": "shots",
+  "out_dir": "/path/to/output",
+  "state_dir": ".",
+  "settings": {
+    "tier": {"choices": ["480p", "720p-grid", "768p"], "default": "768p"},
+    "mode": {"choices": ["flex", "base"], "default": "flex"},
+    "stage": {"choices": ["render", "upscale", "both"], "default": "both"},
+    "fps": {"choices": ["24", "60"], "default": "24"}
+  },
+  "outputs": {
+    "native": "{shot}-{tier}-{mode}.mp4",
+    "final": "{shot}-{tier}-{mode}-topaz*{fps}p-*.mp4",
+    "qc": "{shot}-{tier}-{mode}-topaz*{fps}p-*.qc.json"
+  },
+  "done_output": "qc",
+  "done_output_by": {"stage": {"render": "native"}},
+  "suspend_wrappers": ["gpu-run"],
+  "reattach_match": ["run_pipeline.py", "run_queue.sh"],
+  "progress": {
+    "step_regex": "^\\s*step (\\d+)/(\\d+): ([\\d.]+)s",
+    "stage_regex": "^== (\\w+) =="
+  }
+}

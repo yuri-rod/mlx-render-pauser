@@ -1,0 +1,13 @@
+config.json
+!examples/demo/config.json
+state.json
+state.tmp
+logs/
+.token
+.controller.lock
+.state/
+server.log
+examples/demo/out/
+__pycache__/
+*.pyc
+.DS_Store

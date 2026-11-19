@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f6f3">
+<meta name="color-scheme" content="light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="RenderPauser">
+<title>MLX RenderPauser</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f7f6f3; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e4e2dc; --soft: #f1efea;
+  --accent: #2f6fdf; --run: #1f8a4c; --pause: #b07800; --fail: #c4372f; --idle: #8a8983;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 0 16px calc(40px + env(safe-area-inset-bottom)); }
+a { color: var(--accent); }
+
+.top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); margin: 0 -16px 12px; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; border-bottom: 1px solid var(--line); }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+.badge { display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px; border-radius: 999px; font-weight: 600; font-size: 13px; background: var(--panel); border: 1px solid var(--line); }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--idle); }
+.s-running .dot, .s-finishing .dot { background: var(--run); animation: pulse 1.4s infinite; }
+.s-paused .dot { background: var(--pause); }
+.s-stopping .dot, .s-offline .dot { background: var(--fail); }
+@keyframes pulse { 50% { opacity: .35; } }
+.now { color: var(--muted); font-family: var(--mono); font-size: 12px; word-break: break-all; }
+.progress { margin-top: 10px; display: none; }
+.progress.show { display: block; }
+.bar { height: 8px; background: var(--soft); border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
+.bar > div { height: 100%; width: 0; background: var(--accent); transition: width .6s; }
+.paused .bar > div { background: var(--pause); }
+.progress .meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 4px; flex-wrap: wrap; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+button { font: inherit; font-weight: 600; min-height: 40px; padding: 8px 15px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; touch-action: manipulation; }
+button:disabled { opacity: .38; cursor: not-allowed; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.warn { color: var(--pause); border-color: var(--pause); }
+button.danger { color: var(--fail); border-color: var(--fail); }
+.error { color: var(--fail); font-weight: 600; font-size: 13px; }
+.error:empty { display: none; }
+.error:not(:empty) { margin-top: 8px; }
+
+details.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; }
+details.card > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 12px 16px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); user-select: none; -webkit-user-select: none; min-height: 44px; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: 2px; flex: none; }
+details.card[open] > summary::before { transform: rotate(45deg); }
+details.card > summary .extra { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; text-align: right; }
+.body { padding: 0 16px 14px; }
+.toolbar { display: flex; justify-content: flex-end; gap: 14px; margin-bottom: 10px; font-size: 13px; }
+
+.settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+select { font: inherit; font-size: 16px; min-height: 40px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+.check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); }
+input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; }
+td.shot { font-family: var(--mono); font-size: 13px; word-break: break-all; }
+td.line { color: var(--muted); }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
+.p-done, .p-dry-run-ok { color: var(--run); }
+.p-running, .p-finishing { color: var(--accent); }
+.p-paused { color: var(--pause); }
+.p-failed, .p-interrupted { color: var(--fail); }
+.p-pending { color: var(--idle); }
+tr.current td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+pre { margin: 0; font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 340px; overflow: auto; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px; -webkit-overflow-scrolling: touch; }
+.muted { color: var(--muted); font-size: 12px; }
+.note { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+.jobs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 12px; }
+h3 { font-size: 13px; margin: 0 0 6px; }
+ol { margin: 0; padding-left: 3.2em; font-family: var(--mono); font-size: 13px; max-height: 260px; overflow: auto; }
+.path { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+
+@media (max-width: 680px) {
+  body { font-size: 15px; }
+  h1 { font-size: 17px; }
+  .controls { display: grid; grid-template-columns: 1fr 1fr; }
+  .controls #start, .controls #stop { grid-column: 1 / -1; }
+  button { min-height: 46px; }
+  .settings { grid-template-columns: 1fr 1fr; }
+  table.cards thead { display: none; }
+  table.cards, table.cards tbody, table.cards tr, table.cards td { display: block; width: 100%; }
+  table.cards tr { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: var(--panel); }
+  table.cards tr.current { border-color: var(--accent); }
+  table.cards td { border: 0; padding: 2px 0; background: none !important; }
+  table.cards td[data-label]::before { content: attr(data-label) "  "; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  #shots tr { display: grid; grid-template-columns: 28px 1fr auto; column-gap: 8px; align-items: start; }
+  #shots td { grid-column: 2 / 4; width: auto; }
+  #shots td.sel { grid-column: 1; grid-row: 1 / span 3; padding-top: 2px; }
+  #shots td.shot { grid-column: 2; grid-row: 1; }
+  #shots td.st { grid-column: 3; grid-row: 1; text-align: right; }
+  #shots td.meta { font-size: 12px; color: var(--muted); }
+  pre { max-height: 260px; font-size: 11px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div class="head">
+      <h1>RenderPauser</h1>
+      <span id="badge" class="badge s-idle"><span class="dot"></span><span id="status">connecting</span></span>
+      <span id="now" class="now"></span>
+    </div>
+    <div id="progress" class="progress">
+      <div class="bar"><div id="barFill"></div></div>
+      <div class="meta"><span id="progStage"></span><span id="progEta"></span></div>
+    </div>
+    <div class="controls">
+      <button id="start" class="primary">Start / Restart</button>
+      <button id="pause" class="warn">Pause now</button>
+      <button id="resume">Resume</button>
+      <button id="stopAfter">Stop after this shot</button>
+      <button id="stop" class="danger">Stop now</button>
+    </div>
+    <div id="error" class="error"></div>
+  </div>
+
+  <div class="toolbar"><a href="#" id="expandAll">Expand all</a><a href="#" id="collapseAll">Collapse all</a></div>
+
+  <details class="card" data-key="jobs" open>
+    <summary>Jobs <span class="extra" id="jobsExtra"></span></summary>
+    <div class="body">
+      <div class="jobs">
+        <div><h3>Running</h3><div id="jobRunning"></div></div>
+        <div><h3>Queued</h3><ol id="jobQueued"></ol></div>
+      </div>
+      <h3>Latest results</h3>
+      <table class="cards">
+        <thead><tr><th>Finished</th><th>Shot</th><th>Result</th><th>Time</th><th>Output</th></tr></thead>
+        <tbody id="jobLatest"></tbody>
+      </table>
+    </div>
+  </details>
+
+  <details class="card" data-key="shots" open>
+    <summary>Shots <span class="extra" id="shotsExtra"></span></summary>
+    <div class="body">
+      <div class="toolbar"><a href="#" id="selAll">all</a><a href="#" id="selPending">not done</a><a href="#" id="selNone">none</a></div>
+      <table class="cards">
+        <thead><tr><th></th><th>Shot</th><th>Status</th><th>Beat · frames</th><th>Line</th></tr></thead>
+        <tbody id="shots"></tbody>
+      </table>
+    </div>
+  </details>
+
+  <details class="card" data-key="settings" open>
+    <summary>Settings <span class="extra">passed to the queue command</span></summary>
+    <div class="body">
+      <div class="settings" id="settings"></div>
+      <p class="note">Pause freezes the render in place; it keeps its GPU memory (and any lock it holds) until you resume or stop. Stop now ends the current shot; the next Start checks its partial files, moves broken ones aside and renders it again. Finished shots are always skipped.</p>
+    </div>
+  </details>
+
+  <details class="card" data-key="log" open>
+    <summary>Log <span class="extra path" id="logPath"></span></summary>
+    <div class="body"><pre id="log"></pre></div>
+  </details>
+
+  <details class="card" data-key="procs" open>
+    <summary>Processes</summary>
+    <div class="body"><pre id="procs"></pre></div>
+  </details>
+
+  <details class="card" data-key="events" open>
+    <summary>Events</summary>
+    <div class="body"><pre id="events"></pre><p class="note path" id="paths"></p></div>
+  </details>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let state = null;
+let selection = null;
+let settingsDirty = false;
+
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
+
+document.querySelectorAll("details.card").forEach((d) => {
+  if (store.get("rqc-collapsed-" + d.dataset.key) === "1") d.open = false;
+  d.addEventListener("toggle", () => store.set("rqc-collapsed-" + d.dataset.key, d.open ? "0" : "1"));
+});
+$("expandAll").onclick = (e) => { e.preventDefault(); document.querySelectorAll("details.card").forEach((d) => d.open = true); };
+$("collapseAll").onclick = (e) => { e.preventDefault(); document.querySelectorAll("details.card").forEach((d) => d.open = false); };
+
+async function api(path, body) {
+  $("error").textContent = "";
+  const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const res = await fetch(path, opts);
+  const data = await res.json();
+  if (!res.ok) { $("error").textContent = data.error || res.statusText; return null; }
+  return data;
+}
+
+function fmtDuration(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return (h ? h + "h " : "") + String(m).padStart(h ? 2 : 1, "0") + "m " + String(s).padStart(2, "0") + "s";
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function cell(cls, label, content) {
+  const td = el("td", cls);
+  if (label) td.dataset.label = label;
+  if (content instanceof Node) td.append(content); else if (content !== undefined) td.textContent = content;
+  return td;
+}
+
+function renderSettings() {
+  const box = $("settings");
+  if (box.childElementCount && settingsDirty) return;
+  box.innerHTML = "";
+  for (const [key, options] of Object.entries(state.choices)) {
+    const label = el("label", "", key.replace("_", " "));
+    const sel = document.createElement("select");
+    sel.dataset.key = key;
+    for (const o of options) sel.add(new Option(o, o, false, String(state.settings[key]) === o));
+    sel.onchange = () => { settingsDirty = true; };
+    label.append(sel);
+    box.append(label);
+  }
+  const dry = el("label", "check");
+  const cb = document.createElement("input");
+  cb.type = "checkbox"; cb.id = "dry"; cb.checked = !!state.settings.dry_run;
+  cb.onchange = () => { settingsDirty = true; };
+  dry.append(cb, " dry run");
+  box.append(dry);
+}
+
+function currentSettings() {
+  const s = {};
+  document.querySelectorAll("#settings select").forEach((e) => s[e.dataset.key] = e.value);
+  s.dry_run = $("dry").checked;
+  return s;
+}
+
+function renderShots() {
+  if (selection === null) {
+    const saved = state.shots.filter((s) => s.selected).map((s) => s.shot);
+    selection = new Set(saved.length ? saved : state.shots.filter((s) => s.status !== "done").map((s) => s.shot));
+  }
+  const body = $("shots");
+  body.innerHTML = "";
+  const counts = {};
+  for (const s of state.shots) {
+    counts[s.status] = (counts[s.status] || 0) + 1;
+    const tr = el("tr", s.shot === state.current ? "current" : "");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = selection.has(s.shot);
+    cb.disabled = state.status !== "idle";
+    cb.onchange = () => cb.checked ? selection.add(s.shot) : selection.delete(s.shot);
+    const stCell = cell("st", "", el("span", "pill p-" + s.status.replace(/ /g, "-"), s.status));
+    if (s.note) stCell.append(el("div", "muted", s.note));
+    tr.append(cell("sel", "", cb), cell("shot", "", s.shot), stCell,
+      cell("meta", "", [s.beat, s.frames ? s.frames + "f" : ""].filter(Boolean).join(" · ")),
+      cell("line meta", "", s.line ? `${s.speaker}: ${s.line}` : ""));
+    body.append(tr);
+  }
+  $("shotsExtra").textContent = `${counts.done || 0}/${state.shots.length} done` + (counts.failed ? ` · ${counts.failed} failed` : "");
+}
+
+function renderJobs() {
+  const jobs = state.jobs;
+  const run = $("jobRunning");
+  run.innerHTML = "";
+  if (jobs.running) {
+    const r = jobs.running;
+    run.append(el("div", "path", r.shot), el("span", "pill p-" + (r.status === "paused" ? "paused" : "running"), r.status),
+      el("span", "muted", "  " + fmtDuration(r.elapsed_s) + " · pid " + r.pid));
+  } else run.append(el("span", "muted", "nothing running"));
+  const q = $("jobQueued");
+  q.innerHTML = "";
+  if (jobs.queued.length) jobs.queued.forEach((s) => q.append(el("li", "", s)));
+  else q.append(el("span", "muted", "empty"));
+  $("jobsExtra").textContent = (jobs.running ? "1 running · " : "") + `${jobs.queued.length} queued`;
+  const body = $("jobLatest");
+  body.innerHTML = "";
+  if (!jobs.latest.length) {
+    const tr = el("tr"); const td = el("td", "muted", "no finished jobs yet"); td.colSpan = 5; tr.append(td); body.append(tr);
+  }
+  for (const j of jobs.latest) {
+    const tr = el("tr");
+    const res = el("div");
+    res.append(el("span", "pill p-" + j.status.replace(/ /g, "-"), j.status), el("span", "muted", `  exit ${j.exit ?? "?"} · ${j.settings.tier} ${j.settings.mode} ${j.settings.stage}`));
+    const out = el("div");
+    if (j.video) {
+      out.append(el("div", "path", j.output), el("div", "muted", `${j.video} · ${Number(j.duration).toFixed(2)} s · decode ${j.decode_ok ? "ok" : "FAILED"}` + (j.admission ? ` · peak ${j.admission} GiB` : "")));
+    } else if (j.native) out.append(el("div", "path", j.native));
+    else out.append(el("span", "muted", "no output"));
+    out.append(el("div", "path muted", j.log || ""));
+    tr.append(cell("muted", "Finished", j.ended.replace("T", " ").slice(0, 19)), cell("shot", "Shot", j.shot),
+      cell("", "", res), cell("", "Time", fmtDuration(j.elapsed_s)), cell("", "", out));
+    body.append(tr);
+  }
+}
+
+function renderProgress() {
+  const p = state.progress;
+  const box = $("progress");
+  box.classList.toggle("show", !!p);
+  box.classList.toggle("paused", state.status === "paused");
+  if (!p) return;
+  const pct = p.steps ? Math.round(100 * p.step / p.steps) : 0;
+  $("barFill").style.width = pct + "%";
+  $("progStage").textContent = p.steps ? `${p.stage || ""} · step ${p.step}/${p.steps} (${pct}%)` : (p.stage || "starting") + " · waiting for first step";
+  $("progEta").textContent = p.steps ? `~${fmtDuration(p.avg_step_s)}/step · ETA ${fmtDuration(p.eta_s)} + decode/Topaz` : "";
+}
+
+function render() {
+  const st = state.status;
+  $("badge").className = "badge s-" + st;
+  $("status").textContent = st;
+  let now = "";
+  if (state.current) {
+    const ref = state.paused_at || Date.now() / 1000;
+    now = state.current + (state.shot_started ? " · " + fmtDuration(ref - state.shot_started) : "");
+    if (state.paused_at) now += " · paused " + fmtDuration(Date.now() / 1000 - state.paused_at);
+  }
+  $("now").textContent = now;
+  $("start").disabled = st !== "idle";
+  $("pause").disabled = !["running", "finishing"].includes(st);
+  $("resume").disabled = st !== "paused";
+  $("stopAfter").disabled = !["running", "paused"].includes(st);
+  $("stop").disabled = !["running", "paused", "finishing"].includes(st);
+  if (st !== "idle") settingsDirty = false;
+  renderSettings();
+  document.querySelectorAll("#settings select, #dry").forEach((e) => e.disabled = st !== "idle");
+  renderProgress();
+  renderJobs();
+  renderShots();
+  const log = $("log");
+  const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+  log.textContent = state.log_tail || "(no log yet)";
+  if (stick) log.scrollTop = log.scrollHeight;
+  $("logPath").textContent = state.log ? state.log.split("/").pop() : "";
+  $("procs").textContent = state.processes.length
+    ? state.processes.map((p) => `${String(p.pid).padStart(6)}  ${p.stat.padEnd(5)} ${p.command.slice(0, 220)}`).join("\n")
+    : "(none)";
+  $("events").textContent = state.events.slice().reverse().join("\n") || "(none)";
+  $("paths").textContent = `queue: ${state.queue_command} · manifest: ${state.manifest} · out: ${state.out_dir}`;
+}
+
+async function refresh() {
+  try {
+    const data = await api("/api/status");
+    if (data) { state = data; render(); }
+  } catch (e) {
+    $("status").textContent = "controller offline";
+    $("badge").className = "badge s-offline";
+  }
+}
+
+async function act(path, body = {}, confirmText) {
+  if (confirmText && !confirm(confirmText)) return;
+  document.querySelectorAll(".controls button").forEach((b) => b.disabled = true);
+  try {
+    const data = await api(path, body);
+    if (data) { state = data; settingsDirty = false; render(); } else refresh();
+  } catch (e) { refresh(); }
+}
+
+$("start").onclick = () => act("/api/start", { settings: currentSettings(), shots: [...selection] });
+$("pause").onclick = () => act("/api/pause");
+$("resume").onclick = () => act("/api/resume");
+$("stopAfter").onclick = () => act("/api/stop-after");
+$("stop").onclick = () => act("/api/stop", {}, "Stop the current shot now? Its partial render will be redone on the next Start.");
+$("selAll").onclick = (e) => { e.preventDefault(); selection = new Set(state.shots.map((s) => s.shot)); renderShots(); };
+$("selPending").onclick = (e) => { e.preventDefault(); selection = new Set(state.shots.filter((s) => s.status !== "done").map((s) => s.shot)); renderShots(); };
+$("selNone").onclick = (e) => { e.preventDefault(); selection = new Set(); renderShots(); };
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, 2000);
+</script>
+</body>
+</html>

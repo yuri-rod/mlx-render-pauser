@@ -1,0 +1,15 @@
+{
+  "queue_command": ["bash", "fake_render.sh", "--only", "{shot}", "--out", "{out_dir}", "--steps", "{steps}"],
+  "dry_run_args": ["--dry-run"],
+  "manifest": "manifest.json",
+  "out_dir": "out",
+  "state_dir": ".state",
+  "settings": {
+    "steps": {"choices": ["6", "12", "30"], "default": "6"}
+  },
+  "outputs": {
+    "native": "{shot}.mp4",
+    "qc": "{shot}.qc.json"
+  },
+  "done_output": "qc"
+}
