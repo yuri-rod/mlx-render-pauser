@@ -39,7 +39,7 @@ RenderPauser does not render anything itself and has no MLX dependency. It works
 The demo uses a fake renderer, so you can try every button without a GPU:
 
 ```bash
-git clone https://github.com/<you>/mlx-render-pauser.git
+git clone https://github.com/yuri-rod/mlx-render-pauser.git
 cd mlx-render-pauser/examples/demo
 python3 ../../renderpauser.py --open
 ```
@@ -124,6 +124,10 @@ All of these go in `state_dir` (default: the config's folder):
 | `logs/<time>-<shot>.log` | Full stdout and stderr of each shot |
 | `.token` | Phone access token |
 | `.controller.lock` | Prevents two controllers from driving the same queue |
+
+## Tests
+
+Run `python3 -m unittest discover -s tests` from the repository root. The tests use a temporary loopback HTTP server and a mock controller. Queue requests accept JSON objects up to 1 MiB. Send shot names as a list of strings and `settings.dry_run` as a boolean.
 
 ## Limitations
 

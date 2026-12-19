@@ -2,6 +2,10 @@
 
 This project follows [Semantic Versioning](https://semver.org/). Dates are in YYYY-MM-DD format.
 
+## Unreleased
+
+- Reject malformed or oversized queue requests before starting any jobs. Invalid JSON and fields return HTTP 400, bodies over 1 MiB return 413, and queue conflicts still return 409.
+
 ## [0.1.0] - 2026-11-19
 
 First public release.

@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlsplit
 HERE = Path(__file__).resolve().parent
 DEFAULT_STEP_RE = r"^\s*step (\d+)/(\d+): ([\d.]+)s"
 DEFAULT_STAGE_RE = r"^== (\w+) =="
+MAX_REQUEST_BYTES = 1024 * 1024
 ACTIVE = ("running", "paused", "finishing", "stopping")
 
 
@@ -573,20 +574,46 @@ def make_handler(ctrl: Controller, token: str):
                     or self.headers.get("Content-Type") != "application/json"):
                 self._json(403, {"error": "forbidden"})
                 return
-            length = int(self.headers.get("Content-Length") or 0)
+            lengths = self.headers.get_all("Content-Length", [])
+            if self.headers.get("Transfer-Encoding") or len(lengths) > 1:
+                self._json(400, {"error": "Invalid request framing."})
+                return
+            raw_length = lengths[0] if lengths else "0"
+            if not re.fullmatch(r"[0-9]{1,19}", raw_length):
+                self._json(400, {"error": "Invalid Content-Length."})
+                return
+            length = int(raw_length)
+            if length > MAX_REQUEST_BYTES:
+                self._json(413, {"error": "Request exceeds 1 MiB."})
+                return
             try:
-                body = json.loads(self.rfile.read(length) or b"{}")
-                actions = {
-                    "/api/start": lambda: ctrl.start(body.get("settings", {}), body.get("shots", [])),
-                    "/api/pause": ctrl.pause,
-                    "/api/resume": ctrl.resume,
-                    "/api/stop-after": ctrl.stop_after_current,
-                    "/api/stop": ctrl.stop_now,
-                }
-                action = actions.get(self.path)
-                if action is None:
-                    self._json(404, {"error": "not found"})
+                body = json.loads(self.rfile.read(length)) if length else {}
+            except (ValueError, RecursionError):
+                self._json(400, {"error": "Invalid JSON."})
+                return
+            if not isinstance(body, dict):
+                self._json(400, {"error": "Expected a JSON object."})
+                return
+            settings, shots = body.get("settings", {}), body.get("shots", [])
+            if self.path == "/api/start":
+                if not isinstance(settings, dict) or not isinstance(settings.get("dry_run", False), bool):
+                    self._json(400, {"error": "Expected settings with an optional boolean dry_run."})
                     return
+                if not isinstance(shots, list) or not all(isinstance(shot, str) for shot in shots):
+                    self._json(400, {"error": "Expected an array of shot names."})
+                    return
+            actions = {
+                "/api/start": lambda: ctrl.start(settings, shots),
+                "/api/pause": ctrl.pause,
+                "/api/resume": ctrl.resume,
+                "/api/stop-after": ctrl.stop_after_current,
+                "/api/stop": ctrl.stop_now,
+            }
+            action = actions.get(self.path)
+            if action is None:
+                self._json(404, {"error": "not found"})
+                return
+            try:
                 action()
                 self._json(200, ctrl.snapshot())
             except ValueError as exc:
