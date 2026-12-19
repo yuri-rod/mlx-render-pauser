@@ -4,6 +4,7 @@ This project follows [Semantic Versioning](https://semver.org/). Dates are in YY
 
 ## Unreleased
 
+- Show the queue’s configured options in job history and label the time estimate for the current stage.
 - Reject malformed or oversized queue requests before starting any jobs. Invalid JSON and fields return HTTP 400, bodies over 1 MiB return 413, and queue conflicts still return 409.
 
 ## [0.1.0] - 2026-11-19

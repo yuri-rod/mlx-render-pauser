@@ -4,6 +4,8 @@ Pause a local GPU render mid-step, resume it later, and run the rest of your sho
 
 Built for long Apple Silicon MLX video jobs (20+ minutes per shot), where cancelling a render means losing all the work done so far. RenderPauser wraps the queue script you already have. Your pipeline keeps its own checks, file naming and GPU guards. RenderPauser adds the controls those scripts don't have.
 
+The screenshots use the [demo manifest](examples/demo/manifest.json) and simulated job data.
+
 | Desktop | Phone |
 | --- | --- |
 | <img src="docs/screenshots/desktop.png" alt="Desktop view: progress bar, controls, running job, queued shots and shot list" width="560"> | <img src="docs/screenshots/mobile.png" alt="Phone view: sticky controls and collapsed sections" width="240"> |

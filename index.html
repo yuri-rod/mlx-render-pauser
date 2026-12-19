@@ -301,7 +301,11 @@ function renderJobs() {
   for (const j of jobs.latest) {
     const tr = el("tr");
     const res = el("div");
-    res.append(el("span", "pill p-" + j.status.replace(/ /g, "-"), j.status), el("span", "muted", `  exit ${j.exit ?? "?"} · ${j.settings.tier} ${j.settings.mode} ${j.settings.stage}`));
+    const info = [`exit ${j.exit ?? "?"}`];
+    for (const key of Object.keys(state.choices)) {
+      if (j.settings?.[key] != null) info.push(`${key}=${j.settings[key]}`);
+    }
+    res.append(el("span", "pill p-" + j.status.replace(/ /g, "-"), j.status), el("span", "muted", "  " + info.join(" · ")));
     const out = el("div");
     if (j.video) {
       out.append(el("div", "path", j.output), el("div", "muted", `${j.video} · ${Number(j.duration).toFixed(2)} s · decode ${j.decode_ok ? "ok" : "FAILED"}` + (j.admission ? ` · peak ${j.admission} GiB` : "")));
@@ -323,7 +327,7 @@ function renderProgress() {
   const pct = p.steps ? Math.round(100 * p.step / p.steps) : 0;
   $("barFill").style.width = pct + "%";
   $("progStage").textContent = p.steps ? `${p.stage || ""} · step ${p.step}/${p.steps} (${pct}%)` : (p.stage || "starting") + " · waiting for first step";
-  $("progEta").textContent = p.steps ? `~${fmtDuration(p.avg_step_s)}/step · ETA ${fmtDuration(p.eta_s)} + decode/Topaz` : "";
+  $("progEta").textContent = p.steps ? `~${fmtDuration(p.avg_step_s)}/step · ${fmtDuration(p.eta_s)} left in this stage` : "";
 }
 
 function render() {
