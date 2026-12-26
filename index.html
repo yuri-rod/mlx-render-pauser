@@ -238,18 +238,20 @@ function renderSettings() {
     label.append(sel);
     box.append(label);
   }
-  const dry = el("label", "check");
-  const cb = document.createElement("input");
-  cb.type = "checkbox"; cb.id = "dry"; cb.checked = !!state.settings.dry_run;
-  cb.onchange = () => { settingsDirty = true; };
-  dry.append(cb, " dry run");
-  box.append(dry);
+  if (state.allow_dry_run !== false) {
+    const dry = el("label", "check");
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.id = "dry"; cb.checked = !!state.settings.dry_run;
+    cb.onchange = () => { settingsDirty = true; };
+    dry.append(cb, " dry run");
+    box.append(dry);
+  }
 }
 
 function currentSettings() {
   const s = {};
   document.querySelectorAll("#settings select").forEach((e) => s[e.dataset.key] = e.value);
-  s.dry_run = $("dry").checked;
+  s.dry_run = $("dry")?.checked || false;
   return s;
 }
 
@@ -258,6 +260,8 @@ function renderShots() {
     const saved = state.shots.filter((s) => s.selected).map((s) => s.shot);
     selection = new Set(saved.length ? saved : state.shots.filter((s) => s.status !== "done").map((s) => s.shot));
   }
+  const available = new Set(state.shots.map((s) => s.shot));
+  selection = new Set([...selection].filter((shot) => available.has(shot)));
   const body = $("shots");
   body.innerHTML = "";
   const counts = {};
@@ -267,7 +271,8 @@ function renderShots() {
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.checked = selection.has(s.shot);
-    cb.disabled = state.status !== "idle";
+    cb.disabled = state.managed_queue || state.status !== "idle";
+    cb.hidden = Boolean(state.managed_queue);
     cb.onchange = () => cb.checked ? selection.add(s.shot) : selection.delete(s.shot);
     const stCell = cell("st", "", el("span", "pill p-" + s.status.replace(/ /g, "-"), s.status));
     if (s.note) stCell.append(el("div", "muted", s.note));
@@ -332,6 +337,16 @@ function renderProgress() {
 
 function render() {
   const st = state.status;
+  const managed = state.managed_queue;
+  if (managed) {
+    document.title = managed.name + " · RenderPauser";
+    document.querySelector("h1").textContent = managed.name;
+    $("pause").textContent = "Pause after current shot";
+  }
+  for (const id of ["start", "stop", "stopAfter"]) $(id).hidden = Boolean(managed);
+  for (const selector of ['[data-key="settings"]', '[data-key="shots"] .toolbar']) {
+    document.querySelector(selector).hidden = Boolean(managed);
+  }
   $("badge").className = "badge s-" + st;
   $("status").textContent = st;
   let now = "";
@@ -342,8 +357,8 @@ function render() {
   }
   $("now").textContent = now;
   $("start").disabled = st !== "idle";
-  $("pause").disabled = !["running", "finishing"].includes(st);
-  $("resume").disabled = st !== "paused";
+  $("pause").disabled = managed ? managed.paused : !["running", "finishing"].includes(st);
+  $("resume").disabled = managed ? !managed.paused : st !== "paused";
   $("stopAfter").disabled = !["running", "paused"].includes(st);
   $("stop").disabled = !["running", "paused", "finishing"].includes(st);
   if (st !== "idle") settingsDirty = false;

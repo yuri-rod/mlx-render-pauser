@@ -75,8 +75,21 @@ class Config:
         self.base = base
         self.queue_command: list[str] = raw["queue_command"]
         self.dry_run_args: list[str] = raw.get("dry_run_args", ["--dry-run"])
+        self.resource_profiles = raw.get("resource_profiles", {})
+        for name, profile in self.resource_profiles.items():
+            if profile["mode"] not in {"exclusive", "guarded"}:
+                raise ValueError(f"Invalid resource profile for {name}")
+            if profile["mode"] == "exclusive" and not 0 < profile["timeout_seconds"] <= 7200:
+                raise ValueError(f"Invalid exclusive workload deadline for {name}")
         self.manifest = resolve(raw["manifest"])
         self.shots_key: str = raw.get("shots_key", "shots")
+        self.allowed_job_kinds = raw.get("allowed_job_kinds")
+        if self.allowed_job_kinds is not None and (
+            not isinstance(self.allowed_job_kinds, list)
+            or any(not isinstance(kind, str) or not kind for kind in self.allowed_job_kinds)
+        ):
+            raise ValueError("allowed_job_kinds must be a list of nonempty strings")
+        self.allow_dry_run: bool = raw.get("allow_dry_run", True)
         self.out_dir = resolve(raw["out_dir"])
         self.state_dir = resolve(raw.get("state_dir", "."))
         self.settings: dict[str, dict] = raw.get("settings", {})
@@ -152,7 +165,10 @@ class Controller:
             self._event("Previous queue was no longer running when the controller started.")
 
     def manifest_shots(self) -> list[dict]:
-        return json.loads(self.cfg.manifest.read_text())[self.cfg.shots_key]
+        shots = json.loads(self.cfg.manifest.read_text())[self.cfg.shots_key]
+        if self.cfg.allowed_job_kinds is not None:
+            shots = [shot for shot in shots if shot.get("kind") in self.cfg.allowed_job_kinds]
+        return shots
 
     def output_files(self, kind: str, shot: str, settings: dict) -> list[Path]:
         pattern = self.cfg.outputs.get(kind)
@@ -168,6 +184,9 @@ class Controller:
         return self.cfg.done_output
 
     def is_done(self, shot: str, settings: dict) -> bool:
+        record = self.state["shots"].get(shot, {})
+        if record.get("resolution") == "superseded" and record.get("completed_by"):
+            shot = record["completed_by"]
         kind = self.done_kind(settings)
         return bool(kind) and any(p.stat().st_size > 0 for p in self.output_files(kind, shot, settings))
 
@@ -196,6 +215,7 @@ class Controller:
 
     def jobs(self) -> dict:
         settings = self.state["settings"]
+        allowed = {shot["shot"] for shot in self.manifest_shots()}
         running = None
         if self.state.get("current"):
             started = self.state.get("shot_started") or time.time()
@@ -205,9 +225,12 @@ class Controller:
         queued = []
         if self.state["status"] != "idle" and not self.state.get("stop_after"):
             attempted = set(self.state["attempted"])
-            queued = [s for s in self.state["selected"] if s not in attempted
+            queued = [s for s in self.state["selected"] if s in allowed and s not in attempted
                       and (settings.get("dry_run") or not self.is_done(s, settings))]
-        latest = [self.job_result(j) for j in reversed(self.state["history"][-10:])]
+        history = [j for j in self.state["history"]
+                   if (self.cfg.allowed_job_kinds is None or j["shot"] in allowed)
+                   and (self.cfg.allow_dry_run or not j.get("settings", {}).get("dry_run"))]
+        latest = [self.job_result(j) for j in reversed(history[-10:])]
         return {"latest": latest, "running": running, "queued": queued}
 
     def snapshot(self) -> dict:
@@ -256,6 +279,7 @@ class Controller:
                 "paused_at": self.state.get("paused_at"),
                 "settings": settings,
                 "choices": self.cfg.choices(),
+                "allow_dry_run": self.cfg.allow_dry_run,
                 "shots": shots,
                 "processes": [{k: p[k] for k in ("pid", "stat", "command")} for p in tree],
                 "log": log_path,
@@ -278,10 +302,18 @@ class Controller:
                     raise ValueError(f"Invalid {key}: {value}")
                 clean[key] = value
             clean["dry_run"] = bool(settings.get("dry_run"))
+            if clean["dry_run"] and not self.cfg.allow_dry_run:
+                raise ValueError("Dry runs are disabled for this render queue.")
             wanted = set(selected)
             order = [s["shot"] for s in self.manifest_shots() if s["shot"] in wanted]
+            excluded = wanted.difference(order)
+            if excluded:
+                raise ValueError("Jobs unavailable in this render queue: " + ", ".join(sorted(excluded)))
             if not order:
                 raise ValueError("Select at least one shot.")
+            if self.cfg.resource_profiles:
+                for shot in order:
+                    self._command(shot, clean)
             recheck = [s for s in order if self.state["shots"].get(s, {}).get("status") in ("failed", "interrupted", "running", "paused")]
             for shot in order:
                 self.state["shots"].pop(shot, None)
@@ -295,7 +327,16 @@ class Controller:
         values = dict(settings, shot=shot, out_dir=str(self.cfg.out_dir), manifest=str(self.cfg.manifest))
         cmd = [part.format(**values) for part in self.cfg.queue_command]
         if settings.get("dry_run"):
-            cmd += self.cfg.dry_run_args
+            return cmd + self.cfg.dry_run_args
+        if self.cfg.resource_profiles:
+            profile = self.cfg.resource_profiles.get(shot, self.cfg.resource_profiles.get("*"))
+            if profile is None:
+                raise ValueError(f"Missing resource profile for {shot}")
+            if profile["mode"] == "exclusive":
+                return ["/usr/bin/env", "-u", "GPU_RUN_MEMORY_GIB", "/Users/yuri/.local/bin/gpu-run",
+                        "--timeout", str(profile["timeout_seconds"]), "--", *cmd]
+            if profile["mode"] == "guarded":
+                return ["/usr/bin/env", "-u", "GPU_RUN_MEMORY_GIB", *cmd]
         return cmd
 
     def _run_queue(self, reattach: bool = False) -> None:
@@ -314,7 +355,8 @@ class Controller:
                     break
                 settings = self.state["settings"]
                 attempted = set(self.state["attempted"])
-                pending = [s for s in self.state["selected"] if s not in attempted
+                allowed = {shot["shot"] for shot in self.manifest_shots()}
+                pending = [s for s in self.state["selected"] if s in allowed and s not in attempted
                            and (settings.get("dry_run") or not self.is_done(s, settings))]
                 if not pending:
                     break

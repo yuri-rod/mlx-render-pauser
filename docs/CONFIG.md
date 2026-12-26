@@ -12,6 +12,8 @@ A complete example lives in [`config.example.json`](../config.example.json). A m
 | `manifest` | yes | JSON file with your shot list. |
 | `out_dir` | yes | Folder where your pipeline writes outputs. Used for done detection and the jobs report. |
 | `shots_key` | no | Key holding the shot array in the manifest. Default `shots`. |
+| `allowed_job_kinds` | no | Only admit manifest entries whose `kind` matches this list, for example `["render"]`. Filters shots, pending jobs and recent results, including after restart. The shared manifest and history remain intact. Omit to allow all kinds. |
+| `allow_dry_run` | no | Default `true`. Set `false` for a production render queue to hide dry-run controls and results and reject dry-run requests. |
 | `dry_run_args` | no | Arguments appended when the dry-run checkbox is ticked. Default `["--dry-run"]`. |
 | `state_dir` | no | Where state, logs, token and lock live. Default: the config's folder. |
 | `settings` | no | Dropdowns shown on the page. Each entry is `{"choices": [...], "default": "..."}`. Values are passed into `queue_command` and `outputs`. |
